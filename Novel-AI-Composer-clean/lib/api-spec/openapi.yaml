@@ -1,0 +1,3867 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Novel OS — private full-stack AI novel-writing platform
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: Auth
+    description: Browser and mobile authentication endpoints.
+  - name: projects
+    description: Novel projects
+  - name: settings
+    description: Project settings
+  - name: bible
+    description: Story bible
+  - name: characters
+    description: Characters
+  - name: unique-characters
+    description: Unique / inhuman / cosmic characters
+  - name: relationships
+    description: Character relationships
+  - name: world
+    description: World building
+  - name: locations
+    description: Locations
+  - name: timeline
+    description: Timeline events and nodes
+  - name: prelude
+    description: Prelude
+  - name: plot
+    description: Plot architecture, chapters, scenes
+  - name: style
+    description: Style & rating controls
+  - name: drafts
+    description: Drafting studio
+  - name: continuity
+    description: Continuity tracking
+  - name: search
+    description: Search and retrieval
+  - name: final
+    description: Final compile pipeline
+  - name: ai
+    description: AI single-shot actions
+  - name: exports
+    description: Exports & backups
+  - name: dashboard
+    description: Dashboard summaries
+  - name: info-dump
+    description: Information dump notebook (raw research / lore)
+  - name: note-bubbles
+    description: Free-floating timeline note bubbles
+  - name: account
+    description: Per-user account settings (BYO keys)
+  - name: learned-prefs
+    description: Persistent learned writing preferences
+  - name: voice-capture
+    description: Voice transcript ingestion and AI categorization
+  - name: analyses
+    description: Manuscript craft analyses (pacing, POV, sensory, repetition, stakes, horror, structure)
+  - name: foreshadowing
+    description: Foreshadowing & Chekhov ledger
+  - name: reader-knowledge
+    description: Reader-knowledge ledger (what reader knows vs each character)
+  - name: glossary
+    description: Glossary / pronunciation guide
+  - name: chapter-notes
+    description: Manuscript sticky notes / inline comments
+  - name: structure
+    description: Story-structure overlay (Save the Cat / Hero's Journey / Custom)
+  - name: series
+    description: Series bible (cross-project)
+  - name: workshop
+    description: Conversational workshop (character interview, passage interrogate)
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /auth/user:
+    get:
+      tags: [Auth]
+      operationId: getCurrentAuthUser
+      summary: Get the currently authenticated user
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '200':
+          description: Auth status resolved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+  /login:
+    get:
+      tags: [Auth]
+      operationId: beginBrowserLogin
+      summary: Start the browser OIDC login flow
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the OIDC authorization endpoint.
+  /callback:
+    get:
+      tags: [Auth]
+      operationId: handleBrowserLoginCallback
+      summary: Complete the browser OIDC login flow
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema: { type: string }
+        - name: state
+          in: query
+          required: false
+          schema: { type: string }
+        - name: iss
+          in: query
+          required: false
+          schema: { type: string, format: uri }
+      responses:
+        '302':
+          description: Redirect to the returnTo path on success.
+  /logout:
+    get:
+      tags: [Auth]
+      operationId: logoutBrowserSession
+      summary: Clear the session and begin OIDC logout
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '302':
+          description: Redirect to the OIDC provider logout URL.
+  /mobile-auth/token-exchange:
+    post:
+      tags: [Auth]
+      operationId: exchangeMobileAuthorizationCode
+      summary: Exchange a mobile OIDC code for a session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileTokenExchangeRequest'
+      responses:
+        '200':
+          description: Session created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileTokenExchangeSuccess'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /mobile-auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutMobileSession
+      summary: Delete a mobile session token
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+      responses:
+        '200':
+          description: Logout processed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogoutSuccess' }
+
+  # ----------------- Projects -----------------
+  /projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      responses:
+        "200":
+          description: All projects for the current user
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Project" }
+    post:
+      tags: [projects]
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateProjectBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+  /projects/{id}:
+    get:
+      tags: [projects]
+      operationId: getProject
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Project
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [projects]
+      operationId: updateProject
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProjectBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [projects]
+      operationId: deleteProject
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ----------------- Dashboard -----------------
+  /projects/{id}/dashboard:
+    get:
+      tags: [dashboard]
+      operationId: getProjectDashboard
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Dashboard summary for a project
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectDashboard" }
+
+  # ----------------- Settings -----------------
+  /projects/{id}/settings:
+    get:
+      tags: [settings]
+      operationId: getProjectSettings
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectSettings" }
+    patch:
+      tags: [settings]
+      operationId: updateProjectSettings
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProjectSettingsBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectSettings" }
+
+  # ----------------- Story Bible -----------------
+  /projects/{id}/bible:
+    get:
+      tags: [bible]
+      operationId: getStoryBible
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Story bible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryBible" }
+    patch:
+      tags: [bible]
+      operationId: updateStoryBible
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateStoryBibleBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryBible" }
+
+  # ----------------- Characters -----------------
+  /projects/{id}/characters:
+    get:
+      tags: [characters]
+      operationId: listCharacters
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: All characters
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Character" }
+    post:
+      tags: [characters]
+      operationId: createCharacter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCharacterBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Character" }
+  /characters/{id}:
+    get:
+      tags: [characters]
+      operationId: getCharacter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Character
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Character" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [characters]
+      operationId: updateCharacter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateCharacterBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Character" }
+    delete:
+      tags: [characters]
+      operationId: deleteCharacter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  # ----------------- Unique Characters -----------------
+  /projects/{id}/unique-characters:
+    get:
+      tags: [unique-characters]
+      operationId: listUniqueCharacters
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: All unique characters
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/UniqueCharacter" }
+    post:
+      tags: [unique-characters]
+      operationId: createUniqueCharacter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUniqueCharacterBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UniqueCharacter" }
+  /unique-characters/{id}:
+    get:
+      tags: [unique-characters]
+      operationId: getUniqueCharacter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Unique character
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UniqueCharacter" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [unique-characters]
+      operationId: updateUniqueCharacter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUniqueCharacterBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UniqueCharacter" }
+    delete:
+      tags: [unique-characters]
+      operationId: deleteUniqueCharacter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  # ----------------- Relationships -----------------
+  /projects/{id}/relationships:
+    get:
+      tags: [relationships]
+      operationId: listRelationships
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: All relationships
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Relationship" }
+    post:
+      tags: [relationships]
+      operationId: createRelationship
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRelationshipBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Relationship" }
+  /relationships/{id}:
+    patch:
+      tags: [relationships]
+      operationId: updateRelationship
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateRelationshipBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Relationship" }
+    delete:
+      tags: [relationships]
+      operationId: deleteRelationship
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  # ----------------- World -----------------
+  /projects/{id}/world:
+    get:
+      tags: [world]
+      operationId: getWorld
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: World
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/World" }
+    patch:
+      tags: [world]
+      operationId: updateWorld
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateWorldBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/World" }
+
+  # ----------------- Locations -----------------
+  /projects/{id}/locations:
+    get:
+      tags: [locations]
+      operationId: listLocations
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: All locations
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Location" }
+    post:
+      tags: [locations]
+      operationId: createLocation
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateLocationBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Location" }
+  /locations/{id}:
+    get:
+      tags: [locations]
+      operationId: getLocation
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Location
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Location" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [locations]
+      operationId: updateLocation
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateLocationBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Location" }
+    delete:
+      tags: [locations]
+      operationId: deleteLocation
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  # ----------------- Timeline -----------------
+  /projects/{id}/timeline:
+    get:
+      tags: [timeline]
+      operationId: listTimelineEvents
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: All events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TimelineEvent" }
+    post:
+      tags: [timeline]
+      operationId: createTimelineEvent
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTimelineEventBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TimelineEvent" }
+  /timeline-events/{id}:
+    patch:
+      tags: [timeline]
+      operationId: updateTimelineEvent
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTimelineEventBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TimelineEvent" }
+    delete:
+      tags: [timeline]
+      operationId: deleteTimelineEvent
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  /projects/{id}/timeline-nodes:
+    get:
+      tags: [timeline]
+      operationId: listTimelineNodes
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: All location nodes anchored to the timeline graph
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TimelineNode" }
+    post:
+      tags: [timeline]
+      operationId: createTimelineNode
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTimelineNodeBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TimelineNode" }
+  /timeline-nodes/{id}:
+    patch:
+      tags: [timeline]
+      operationId: updateTimelineNode
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTimelineNodeBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TimelineNode" }
+    delete:
+      tags: [timeline]
+      operationId: deleteTimelineNode
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  # ----------------- Prelude -----------------
+  /projects/{id}/prelude:
+    get:
+      tags: [prelude]
+      operationId: getPrelude
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Prelude
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Prelude" }
+    patch:
+      tags: [prelude]
+      operationId: updatePrelude
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePreludeBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Prelude" }
+
+  # ----------------- Plot architecture, plotlines, chapters, scenes -----------------
+  /projects/{id}/plot:
+    get:
+      tags: [plot]
+      operationId: getPlotArchitecture
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Plot architecture
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlotArchitecture" }
+    patch:
+      tags: [plot]
+      operationId: updatePlotArchitecture
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePlotArchitectureBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlotArchitecture" }
+  /projects/{id}/plotlines:
+    get:
+      tags: [plot]
+      operationId: listPlotlines
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Plotlines
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Plotline" }
+    post:
+      tags: [plot]
+      operationId: createPlotline
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePlotlineBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plotline" }
+  /plotlines/{id}:
+    patch:
+      tags: [plot]
+      operationId: updatePlotline
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePlotlineBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plotline" }
+    delete:
+      tags: [plot]
+      operationId: deletePlotline
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  /projects/{id}/chapters:
+    get:
+      tags: [drafts]
+      operationId: listChapters
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: All chapters
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Chapter" }
+    post:
+      tags: [drafts]
+      operationId: createChapter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateChapterBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chapter" }
+  /chapters/{id}:
+    get:
+      tags: [drafts]
+      operationId: getChapter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Chapter
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chapter" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [drafts]
+      operationId: updateChapter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateChapterBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chapter" }
+    delete:
+      tags: [drafts]
+      operationId: deleteChapter
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  /chapters/{id}/scenes:
+    get:
+      tags: [drafts]
+      operationId: listScenes
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Scenes for chapter
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Scene" }
+    post:
+      tags: [drafts]
+      operationId: createScene
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSceneBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scene" }
+  /scenes/{id}:
+    patch:
+      tags: [drafts]
+      operationId: updateScene
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateSceneBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scene" }
+    delete:
+      tags: [drafts]
+      operationId: deleteScene
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  /chapters/{id}/draft:
+    post:
+      tags: [drafts]
+      operationId: generateChapterDraft
+      summary: Generate a chapter draft from its scenes and canon
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GenerateDraftBody" }
+      responses:
+        "200":
+          description: Generated draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chapter" }
+
+  /chapters/{id}/audit:
+    post:
+      tags: [drafts]
+      operationId: auditChapter
+      summary: Run continuity audit scoped to a single chapter (for auto-audit after draft)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Chapter-scoped audit warnings (only those mentioning this chapter)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContinuityReport" }
+
+  # ----------------- Style & Rating -----------------
+  /projects/{id}/style:
+    get:
+      tags: [style]
+      operationId: getStyle
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Style settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Style" }
+    patch:
+      tags: [style]
+      operationId: updateStyle
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateStyleBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Style" }
+
+  # ----------------- Continuity -----------------
+  /projects/{id}/continuity-warnings:
+    get:
+      tags: [continuity]
+      operationId: listContinuityWarnings
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Continuity warnings
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ContinuityWarning" }
+  /projects/{id}/continuity/run:
+    post:
+      tags: [continuity]
+      operationId: runContinuityScan
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Scan results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContinuityReport" }
+  /continuity-warnings/{id}/resolve:
+    post:
+      tags: [continuity]
+      operationId: resolveContinuityWarning
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResolveContinuityWarningBody" }
+      responses:
+        "200":
+          description: Resolved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContinuityWarning" }
+
+  # ----------------- Search -----------------
+  /projects/{id}/search:
+    get:
+      tags: [search]
+      operationId: searchProject
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: kinds, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SearchHit" }
+
+  # ----------------- AI single-shot actions -----------------
+  /projects/{id}/ai/scene-action:
+    post:
+      tags: [ai]
+      operationId: runSceneAiAction
+      summary: Run a writing-studio action against an arbitrary block of prose
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SceneAiActionBody" }
+      responses:
+        "200":
+          description: Result text
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiTextResult" }
+
+  /projects/{id}/ai/suggest:
+    post:
+      tags: [ai]
+      operationId: aiSuggest
+      summary: Generate plot/world/character suggestions (proposals — never canon)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AiSuggestBody" }
+      responses:
+        "200":
+          description: Suggestion text
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiTextResult" }
+
+  /projects/{id}/ai/outline:
+    post:
+      tags: [ai]
+      operationId: generateMasterOutline
+      summary: Generate (or regenerate) the master outline as a plot suggestion
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Outline text
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiTextResult" }
+
+  # ----------------- Final Compile pipeline -----------------
+  /projects/{id}/final/preflight:
+    post:
+      tags: [final]
+      operationId: runFinalPreflight
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Preflight report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PreflightReport" }
+  /projects/{id}/final/start:
+    post:
+      tags: [final]
+      operationId: startFinalRun
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartFinalRunBody" }
+      responses:
+        "200":
+          description: Run started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinalRun" }
+  /projects/{id}/final/status:
+    get:
+      tags: [final]
+      operationId: getFinalRunStatus
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinalRun" }
+  /projects/{id}/final/resolve-gap:
+    post:
+      tags: [final]
+      operationId: resolveFinalGap
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResolveGapBody" }
+      responses:
+        "200":
+          description: Resumed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinalRun" }
+  /projects/{id}/final/cancel:
+    post:
+      tags: [final]
+      operationId: cancelFinalRun
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinalRun" }
+  /projects/{id}/final/advance:
+    post:
+      tags: [final]
+      operationId: advanceFinalRun
+      summary: Generate the next chapter for the current run
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Run after advance
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinalRun" }
+
+  # ----------------- Exports & Backups -----------------
+  /projects/{id}/export:
+    post:
+      tags: [exports]
+      operationId: createExport
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateExportBody" }
+      responses:
+        "200":
+          description: Export payload (string body)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExportResult" }
+  /projects/{id}/snapshots:
+    get:
+      tags: [exports]
+      operationId: listSnapshots
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Snapshots
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Snapshot" }
+    post:
+      tags: [exports]
+      operationId: createSnapshot
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSnapshotBody" }
+      responses:
+        "201":
+          description: Created snapshot
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Snapshot" }
+  /snapshots/{id}/restore:
+    post:
+      tags: [exports]
+      operationId: restoreSnapshot
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Restored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Snapshot" }
+  /projects/{id}/import:
+    post:
+      tags: [exports]
+      operationId: importProjectData
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportProjectBody" }
+      responses:
+        "200":
+          description: Imported
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+
+  # ----------------- Information Dump -----------------
+  /projects/{id}/info-dumps:
+    get:
+      tags: [info-dump]
+      operationId: listInfoDumps
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Info dumps
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/InfoDump" }
+    post:
+      tags: [info-dump]
+      operationId: createInfoDump
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInfoDumpBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InfoDump" }
+  /info-dumps/{id}:
+    patch:
+      tags: [info-dump]
+      operationId: updateInfoDump
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateInfoDumpBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InfoDump" }
+    delete:
+      tags: [info-dump]
+      operationId: deleteInfoDump
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+  /projects/{id}/info-dumps/digest:
+    get:
+      tags: [info-dump]
+      operationId: getInfoDumpDigest
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Digest
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InfoDumpDigest" }
+  /projects/{id}/info-dumps/compile:
+    post:
+      tags: [info-dump]
+      operationId: compileInfoDumps
+      summary: AI-compile and chronologically summarize all info dumps
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Digest
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InfoDumpDigest" }
+
+  # ----------------- Note Bubbles -----------------
+  /projects/{id}/note-bubbles:
+    get:
+      tags: [note-bubbles]
+      operationId: listNoteBubbles
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Bubbles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/NoteBubble" }
+    post:
+      tags: [note-bubbles]
+      operationId: createNoteBubble
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateNoteBubbleBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NoteBubble" }
+  /note-bubbles/{id}:
+    patch:
+      tags: [note-bubbles]
+      operationId: updateNoteBubble
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateNoteBubbleBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NoteBubble" }
+    delete:
+      tags: [note-bubbles]
+      operationId: deleteNoteBubble
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  # ----------------- Account (BYO API key) -----------------
+  /me/openai-key:
+    get:
+      tags: [account]
+      operationId: getOpenaiKeyStatus
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenaiKeyStatus" }
+    put:
+      tags: [account]
+      operationId: setOpenaiKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetOpenaiKeyBody" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenaiKeyStatus" }
+    delete:
+      tags: [account]
+      operationId: clearOpenaiKey
+      responses:
+        "200":
+          description: Cleared
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenaiKeyStatus" }
+
+  # ----------------- Learned Preferences -----------------
+  /projects/{id}/learned-prefs:
+    get:
+      tags: [learned-prefs]
+      operationId: listLearnedPreferences
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Learned preferences
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/LearnedPreference" }
+    post:
+      tags: [learned-prefs]
+      operationId: createLearnedPreference
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateLearnedPreferenceBody" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearnedPreference" }
+  /learned-prefs/{id}:
+    delete:
+      tags: [learned-prefs]
+      operationId: deleteLearnedPreference
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Deleted }
+
+  # ----------------- Voice Capture (categorize transcript) -----------------
+  /projects/{id}/voice-capture:
+    post:
+      tags: [voice-capture]
+      operationId: voiceCapture
+      summary: Categorize a voice transcript and persist into proper sections
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoiceCaptureBody" }
+      responses:
+        "200":
+          description: Categorization counts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoiceCaptureResult" }
+
+  # ----------------- Voice Converse (back-and-forth story interview) -----------------
+  /projects/{id}/voice-converse:
+    post:
+      tags: [voice-capture]
+      operationId: voiceConverse
+      summary: Conversational story-development turn — categorize the latest transcript AND respond with a follow-up question
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoiceConverseBody" }
+      responses:
+        "200":
+          description: Assistant message + capture counts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoiceConverseResult" }
+
+  # ----------------- Voice Command (explicit prefix routing) -----------------
+  /projects/{id}/voice-command:
+    post:
+      tags: [voice-capture]
+      operationId: voiceCommand
+      summary: Route an explicit voice command (e.g. "character — Mira, ex-military...") into the correct bucket with all sub-fields filled
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoiceCommandBody" }
+      responses:
+        "200":
+          description: Whether a command was recognized and what was saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoiceCommandResult" }
+
+  # ----------------- Continuity Full Audit -----------------
+  /projects/{id}/continuity/audit:
+    post:
+      tags: [continuity]
+      operationId: runContinuityAudit
+      summary: Full audit across writings (chronological, situational, location, character)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Audit results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContinuityReport" }
+
+  # ----------------- Drafting helpers (continue, beat-sheet, rewrite-passage) -----------------
+  /projects/{id}/manuscript/continue:
+    post:
+      tags: [drafts]
+      operationId: continueFromHere
+      summary: Continue prose forward from a cursor position (cursor-aware completion)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContinueFromHereBody" }
+      responses:
+        "200":
+          description: Generated continuation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiTextResult" }
+
+  /chapters/{id}/beat-sheet:
+    post:
+      tags: [drafts]
+      operationId: generateBeatSheet
+      summary: Expand a chapter plan into N scene cards (beat-sheet → outline)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GenerateBeatSheetBody" }
+      responses:
+        "200":
+          description: Beat-sheet result with newly created scenes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BeatSheetResult" }
+
+  /projects/{id}/passage/rewrite-variants:
+    post:
+      tags: [drafts]
+      operationId: rewritePassageVariants
+      summary: Rewrite a passage into 3 alternate variants (different angles)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RewritePassageBody" }
+      responses:
+        "200":
+          description: Variants
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PassageVariantsResult" }
+
+  # ----------------- Manuscript analyses -----------------
+  /projects/{id}/analyses:
+    get:
+      tags: [analyses]
+      operationId: listManuscriptAnalyses
+      summary: List most recent analyses (across all kinds and chapters)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Analyses
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ManuscriptAnalysis" }
+
+  /projects/{id}/analyses/{kind}/run:
+    post:
+      tags: [analyses]
+      operationId: runManuscriptAnalysis
+      summary: Run an analysis (pacing, pov, sensory, repetition, stakes, horror)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [pacing, pov, sensory, repetition, stakes, horror] } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunAnalysisBody" }
+      responses:
+        "200":
+          description: Analysis result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManuscriptAnalysis" }
+
+  # ----------------- Foreshadowing -----------------
+  /projects/{id}/foreshadowing:
+    get:
+      tags: [foreshadowing]
+      operationId: listForeshadowing
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Items
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ForeshadowingItem" }
+    post:
+      tags: [foreshadowing]
+      operationId: createForeshadowing
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateForeshadowingBody" }
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForeshadowingItem" }
+
+  /foreshadowing/{id}:
+    patch:
+      tags: [foreshadowing]
+      operationId: updateForeshadowing
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateForeshadowingBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForeshadowingItem" }
+    delete:
+      tags: [foreshadowing]
+      operationId: deleteForeshadowing
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedResponse" }
+
+  /projects/{id}/foreshadowing/scan:
+    post:
+      tags: [foreshadowing]
+      operationId: scanForeshadowing
+      summary: Use AI to detect setups/payoffs in the drafted manuscript
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Items found and inserted
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ForeshadowingItem" }
+
+  # ----------------- Reader knowledge -----------------
+  /projects/{id}/reader-knowledge:
+    get:
+      tags: [reader-knowledge]
+      operationId: listReaderKnowledge
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Items
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ReaderKnowledgeItem" }
+    post:
+      tags: [reader-knowledge]
+      operationId: createReaderKnowledge
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateReaderKnowledgeBody" }
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReaderKnowledgeItem" }
+
+  /reader-knowledge/{id}:
+    patch:
+      tags: [reader-knowledge]
+      operationId: updateReaderKnowledge
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateReaderKnowledgeBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReaderKnowledgeItem" }
+    delete:
+      tags: [reader-knowledge]
+      operationId: deleteReaderKnowledge
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedResponse" }
+
+  # ----------------- Glossary -----------------
+  /projects/{id}/glossary:
+    get:
+      tags: [glossary]
+      operationId: listGlossary
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GlossaryEntry" }
+    post:
+      tags: [glossary]
+      operationId: createGlossaryEntry
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateGlossaryEntryBody" }
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GlossaryEntry" }
+
+  /glossary/{id}:
+    patch:
+      tags: [glossary]
+      operationId: updateGlossaryEntry
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateGlossaryEntryBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GlossaryEntry" }
+    delete:
+      tags: [glossary]
+      operationId: deleteGlossaryEntry
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedResponse" }
+
+  /projects/{id}/glossary/extract:
+    post:
+      tags: [glossary]
+      operationId: extractGlossary
+      summary: Use AI to extract invented terms / proper nouns from the manuscript
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Inserted entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GlossaryEntry" }
+
+  # ----------------- Chapter notes (sticky notes) -----------------
+  /projects/{id}/chapter-notes:
+    get:
+      tags: [chapter-notes]
+      operationId: listChapterNotes
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: chapterId, in: query, required: false, schema: { type: integer } }
+      responses:
+        "200":
+          description: Notes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ChapterNote" }
+    post:
+      tags: [chapter-notes]
+      operationId: createChapterNote
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateChapterNoteBody" }
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChapterNote" }
+
+  /chapter-notes/{id}:
+    patch:
+      tags: [chapter-notes]
+      operationId: updateChapterNote
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateChapterNoteBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChapterNote" }
+    delete:
+      tags: [chapter-notes]
+      operationId: deleteChapterNote
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedResponse" }
+
+  # ----------------- Story-structure overlay -----------------
+  /projects/{id}/structure:
+    get:
+      tags: [structure]
+      operationId: getStoryStructure
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Structure
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryStructure" }
+    put:
+      tags: [structure]
+      operationId: updateStoryStructure
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateStoryStructureBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryStructure" }
+
+  /projects/{id}/structure/seed:
+    post:
+      tags: [structure]
+      operationId: seedStoryStructure
+      summary: Replace beats with a fresh template (save-the-cat | heros-journey | seven-point | three-act)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeedStructureBody" }
+      responses:
+        "200":
+          description: New structure
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryStructure" }
+
+  # ----------------- Series bible -----------------
+  /series:
+    get:
+      tags: [series]
+      operationId: listSeries
+      responses:
+        "200":
+          description: Series owned by user
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Series" }
+    post:
+      tags: [series]
+      operationId: createSeries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSeriesBody" }
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Series" }
+
+  /series/{id}:
+    get:
+      tags: [series]
+      operationId: getSeries
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Series
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesDetail" }
+    patch:
+      tags: [series]
+      operationId: updateSeries
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateSeriesBody" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Series" }
+    delete:
+      tags: [series]
+      operationId: deleteSeries
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedResponse" }
+
+  /series/{id}/canon:
+    post:
+      tags: [series]
+      operationId: addSeriesCanonLock
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSeriesCanonBody" }
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesCanonLock" }
+
+  /series-canon/{id}:
+    delete:
+      tags: [series]
+      operationId: deleteSeriesCanonLock
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedResponse" }
+
+  # ----------------- Conversational workshop -----------------
+  /characters/{id}/interview:
+    post:
+      tags: [workshop]
+      operationId: interviewCharacter
+      summary: Stateless character-interview turn (in-character chat using full canon)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InterviewBody" }
+      responses:
+        "200":
+          description: Reply
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InterviewResult" }
+
+  /projects/{id}/passage/interrogate:
+    post:
+      tags: [workshop]
+      operationId: interrogatePassage
+      summary: Stateless Q&A turn against a selected passage
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InterrogatePassageBody" }
+      responses:
+        "200":
+          description: Reply
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InterviewResult" }
+
+components:
+  parameters:
+    AuthorizationSessionHeader:
+      name: Authorization
+      in: header
+      required: false
+      description: Opaque session token — `Bearer <sid>`.
+      schema: { type: string }
+    SessionCookie:
+      name: sid
+      in: cookie
+      required: false
+      description: Browser session cookie.
+      schema: { type: string }
+
+  responses:
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    AuthUser:
+      type: object
+      required: [id, email, firstName, lastName, profileImageUrl]
+      properties:
+        id: { type: string }
+        email: { type: [string, 'null'], format: email }
+        firstName: { type: [string, 'null'] }
+        lastName: { type: [string, 'null'] }
+        profileImageUrl: { type: [string, 'null'] }
+    AuthUserEnvelope:
+      type: object
+      required: [user]
+      properties:
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: 'null'
+    MobileTokenExchangeRequest:
+      type: object
+      required: [code, code_verifier, redirect_uri, state]
+      properties:
+        code: { type: string, minLength: 1 }
+        code_verifier: { type: string, minLength: 1 }
+        redirect_uri: { type: string, minLength: 1, format: uri }
+        state: { type: string, minLength: 1 }
+        nonce: { type: string, minLength: 1 }
+    MobileTokenExchangeSuccess:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+    LogoutSuccess:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean, const: true }
+
+    # ----- Project -----
+    Project:
+      type: object
+      required: [id, title, codename, genre, subgenre, audience, targetPages, targetWordCount, canonLocked, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        codename: { type: string }
+        genre: { type: string }
+        subgenre: { type: string }
+        audience: { type: string }
+        targetPages: { type: integer }
+        targetWordCount: { type: integer }
+        canonLocked: { type: boolean }
+        seriesId: { type: [integer, 'null'] }
+        seriesOrder: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateProjectBody:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1 }
+        codename: { type: string }
+        genre: { type: string }
+        subgenre: { type: string }
+        audience: { type: string }
+        targetPages: { type: integer }
+        targetWordCount: { type: integer }
+        seriesId: { type: [integer, 'null'] }
+        seriesOrder: { type: integer }
+    UpdateProjectBody:
+      type: object
+      properties:
+        title: { type: string }
+        codename: { type: string }
+        genre: { type: string }
+        subgenre: { type: string }
+        audience: { type: string }
+        targetPages: { type: integer }
+        seriesId: { type: [integer, 'null'] }
+        seriesOrder: { type: integer }
+        targetWordCount: { type: integer }
+        canonLocked: { type: boolean }
+
+    ProjectDashboard:
+      type: object
+      required: [projectId, counts, progress, recent]
+      properties:
+        projectId: { type: integer }
+        counts:
+          type: object
+          required: [characters, uniqueCharacters, locations, timelineEvents, plotlines, chapters, scenes, relationships, continuityWarnings]
+          properties:
+            characters: { type: integer }
+            uniqueCharacters: { type: integer }
+            locations: { type: integer }
+            timelineEvents: { type: integer }
+            plotlines: { type: integer }
+            chapters: { type: integer }
+            scenes: { type: integer }
+            relationships: { type: integer }
+            continuityWarnings: { type: integer }
+        progress:
+          type: object
+          required: [outlineComplete, chaptersDrafted, totalChaptersPlanned, wordsWritten, targetWords, estimatedPages]
+          properties:
+            outlineComplete: { type: boolean }
+            chaptersDrafted: { type: integer }
+            totalChaptersPlanned: { type: integer }
+            wordsWritten: { type: integer }
+            targetWords: { type: integer }
+            estimatedPages: { type: integer }
+        recent:
+          type: array
+          items: { $ref: "#/components/schemas/ActivityItem" }
+
+    ActivityItem:
+      type: object
+      required: [id, kind, label, at]
+      properties:
+        id: { type: integer }
+        kind: { type: string }
+        label: { type: string }
+        at: { type: string, format: date-time }
+
+    # ----- Settings -----
+    ProjectSettings:
+      type: object
+      required: [projectId, content]
+      properties:
+        projectId: { type: integer }
+        content:
+          $ref: "#/components/schemas/SettingsContent"
+    SettingsContent:
+      type: object
+      properties:
+        defaultTrimSize: { type: string }
+        exportLayout: { type: string }
+        defaultChapterLength: { type: integer }
+        defaultSceneLength: { type: integer }
+        narrativeTense: { type: string }
+        narrativePerson: { type: string }
+        primaryStylePreset: { type: string }
+        ratingPreset: { type: string, enum: [Clean, "PG-13", R, "Hard-R Custom"] }
+        toneSlider: { type: integer, minimum: 0, maximum: 100 }
+        intensitySlider: { type: integer, minimum: 0, maximum: 100 }
+        aiProvider: { type: string }
+        aiModel: { type: string }
+        speedQualityPref: { type: string, enum: [speed, balanced, quality] }
+        continuityStrictness: { type: integer, minimum: 0, maximum: 100 }
+        autoSummarize: { type: boolean }
+        retrievalSensitivity: { type: integer, minimum: 0, maximum: 100 }
+        revisionDepth: { type: integer, minimum: 0, maximum: 5 }
+    UpdateProjectSettingsBody:
+      type: object
+      properties:
+        content: { $ref: "#/components/schemas/SettingsContent" }
+
+    # ----- Story Bible -----
+    StoryBible:
+      type: object
+      required: [projectId, content]
+      properties:
+        projectId: { type: integer }
+        content: { $ref: "#/components/schemas/StoryBibleContent" }
+    StoryBibleContent:
+      type: object
+      properties:
+        premise: { type: string }
+        coreConcept: { type: string }
+        centralConflict: { type: string }
+        themes: { type: array, items: { type: string } }
+        tone: { type: string }
+        genrePromise: { type: string }
+        readerPromise: { type: string }
+        narrativeStyle: { type: string }
+        omniscientRules: { type: string }
+        visualMotifs: { type: array, items: { type: string } }
+        sensoryMotifs: { type: array, items: { type: string } }
+        symbolSystems: { type: array, items: { type: string } }
+        forbiddenCliches: { type: array, items: { type: string } }
+        canonRules: { type: array, items: { type: string } }
+        allowedInferences: { type: string }
+        forbiddenInventions: { type: string }
+        targetEmotionalArc: { type: string }
+        endingPreference: { type: string }
+        sequelHooks: { type: boolean }
+        foreshadowingObligations: { type: array, items: { type: string } }
+        revealPacing: { type: string }
+    UpdateStoryBibleBody:
+      type: object
+      properties:
+        content: { $ref: "#/components/schemas/StoryBibleContent" }
+
+    # ----- Characters -----
+    Character:
+      type: object
+      required: [id, projectId, name, importance, canonStatus, canonLocked, createdAt, updatedAt, content]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        name: { type: string }
+        slug: { type: string }
+        archetype: { type: string }
+        role: { type: string }
+        importance: { type: integer, minimum: 0, maximum: 100 }
+        tags: { type: array, items: { type: string } }
+        summary: { type: string }
+        canonStatus: { type: string, enum: [draft, approved, locked] }
+        canonLocked: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        lastAiTouchedAt: { type: [string, 'null'], format: date-time }
+        content: { $ref: "#/components/schemas/CharacterContent" }
+    CharacterContent:
+      type: object
+      description: Deep, fully optional structured profile fields
+      properties:
+        identity:
+          type: object
+          properties:
+            aliases: { type: array, items: { type: string } }
+            pronunciation: { type: string }
+            age: { type: string }
+            birthDate: { type: string }
+            sex: { type: string }
+            species: { type: string }
+            povRelevance: { type: string }
+        physical:
+          type: object
+          properties:
+            appearance: { type: string }
+            height: { type: string }
+            build: { type: string }
+            distinguishingMarks: { type: string }
+            clothingStyle: { type: string }
+            movementStyle: { type: string }
+            voice: { type: string }
+            sensoryPresence: { type: string }
+            injuryHistory: { type: string }
+        family:
+          type: object
+          properties:
+            parents: { type: string }
+            siblings: { type: string }
+            partners: { type: string }
+            children: { type: string }
+            lineage: { type: string }
+            foundFamily: { type: string }
+        social:
+          type: object
+          properties:
+            friends: { type: string }
+            allies: { type: string }
+            rivals: { type: string }
+            enemies: { type: string }
+            mentors: { type: string }
+            followers: { type: string }
+            contacts: { type: string }
+        psychology:
+          type: object
+          properties:
+            personality: { type: string }
+            temperament: { type: string }
+            fears: { type: string }
+            desires: { type: string }
+            values: { type: string }
+            moralLines: { type: string }
+            obsessions: { type: string }
+            biases: { type: string }
+            trauma: { type: string }
+            secrets: { type: string }
+            shame: { type: string }
+            copingMechanisms: { type: string }
+        competence:
+          type: object
+          properties:
+            skills: { type: string }
+            knowledgeAreas: { type: string }
+            weaknesses: { type: string }
+            limitations: { type: string }
+            training: { type: string }
+            combatAbility: { type: string }
+            technicalAbility: { type: string }
+            survivalAbility: { type: string }
+        story:
+          type: object
+          properties:
+            goals: { type: string }
+            needs: { type: string }
+            internalConflict: { type: string }
+            externalConflict: { type: string }
+            characterArc: { type: string }
+            stakes: { type: string }
+            turningPoints: { type: string }
+            plannedEndState: { type: string }
+        accomplishments:
+          type: object
+          properties:
+            majorAchievements: { type: string }
+            publicReputation: { type: string }
+            hiddenAchievements: { type: string }
+        background:
+          type: object
+          properties:
+            childhood: { type: string }
+            upbringing: { type: string }
+            education: { type: string }
+            formativeInfluences: { type: string }
+            personalHistory: { type: string }
+        experiences:
+          type: object
+          properties:
+            majorLifeExperiences: { type: string }
+            traumaticExperiences: { type: string }
+            definingVictories: { type: string }
+            failures: { type: string }
+            otherExperiences: { type: string }
+        behavioral:
+          type: object
+          properties:
+            habits: { type: string }
+            routines: { type: string }
+            rituals: { type: string }
+            dialogueStyle: { type: string }
+            recurringPhrases: { type: string }
+            emotionalTells: { type: string }
+            bodyLanguage: { type: string }
+        inventory:
+          type: object
+          properties:
+            importantItems: { type: string }
+            keepsakes: { type: string }
+            weapons: { type: string }
+            tools: { type: string }
+        canonMeta:
+          type: object
+          properties:
+            firstAppearance: { type: string }
+            linkedTimelineEvents: { type: array, items: { type: integer } }
+            linkedLocations: { type: array, items: { type: integer } }
+            linkedFactions: { type: array, items: { type: string } }
+            linkedPreludeFacts: { type: array, items: { type: string } }
+            notes: { type: string }
+    CreateCharacterBody:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        archetype: { type: string }
+        role: { type: string }
+        importance: { type: integer }
+        summary: { type: string }
+        tags: { type: array, items: { type: string } }
+        content: { $ref: "#/components/schemas/CharacterContent" }
+    UpdateCharacterBody:
+      type: object
+      properties:
+        name: { type: string }
+        archetype: { type: string }
+        role: { type: string }
+        importance: { type: integer }
+        tags: { type: array, items: { type: string } }
+        summary: { type: string }
+        canonStatus: { type: string, enum: [draft, approved, locked] }
+        canonLocked: { type: boolean }
+        content: { $ref: "#/components/schemas/CharacterContent" }
+
+    # ----- Unique Characters -----
+    UniqueCharacter:
+      type: object
+      required: [id, projectId, name, threatClassification, canonStatus, canonLocked, createdAt, updatedAt, content]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        name: { type: string }
+        threatClassification: { type: string }
+        symbolicMeaning: { type: string }
+        tags: { type: array, items: { type: string } }
+        summary: { type: string }
+        canonStatus: { type: string, enum: [draft, approved, locked] }
+        canonLocked: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        content: { $ref: "#/components/schemas/UniqueCharacterContent" }
+    UniqueCharacterContent:
+      type: object
+      properties:
+        ontology: { type: string }
+        limitsOfUnderstanding: { type: string }
+        knownTraits: { type: string }
+        unknownTraits: { type: string }
+        symbolicMeaning: { type: string }
+        manifestationRules: { type: string }
+        speechRules: { type: string }
+        appearanceVariability: { type: string }
+        loreContradictionsAllowed: { type: boolean }
+        partiallyUnknowable: { type: boolean }
+        encounterLog: { type: string }
+        linkedOmens: { type: string }
+    CreateUniqueCharacterBody:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        threatClassification: { type: string }
+        symbolicMeaning: { type: string }
+        summary: { type: string }
+        tags: { type: array, items: { type: string } }
+        content: { $ref: "#/components/schemas/UniqueCharacterContent" }
+    UpdateUniqueCharacterBody:
+      type: object
+      properties:
+        name: { type: string }
+        threatClassification: { type: string }
+        symbolicMeaning: { type: string }
+        summary: { type: string }
+        tags: { type: array, items: { type: string } }
+        canonStatus: { type: string, enum: [draft, approved, locked] }
+        canonLocked: { type: boolean }
+        content: { $ref: "#/components/schemas/UniqueCharacterContent" }
+
+    # ----- Relationships -----
+    Relationship:
+      type: object
+      required: [id, projectId, characterAId, characterBId, relationType, isPublic, trustLevel, hostilityLevel, intimacyLevel, createdAt, updatedAt, content]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        characterAId: { type: integer }
+        characterBId: { type: integer }
+        relationType: { type: string }
+        isPublic: { type: boolean }
+        trustLevel: { type: integer, minimum: -100, maximum: 100 }
+        hostilityLevel: { type: integer, minimum: -100, maximum: 100 }
+        intimacyLevel: { type: integer, minimum: -100, maximum: 100 }
+        dependency: { type: string }
+        historySummary: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        content: { $ref: "#/components/schemas/RelationshipContent" }
+    RelationshipContent:
+      type: object
+      properties:
+        keyEvents: { type: string }
+        unresolvedTension: { type: string }
+        likelyFutureCollision: { type: string }
+    CreateRelationshipBody:
+      type: object
+      required: [characterAId, characterBId, relationType]
+      properties:
+        characterAId: { type: integer }
+        characterBId: { type: integer }
+        relationType: { type: string, minLength: 1 }
+        isPublic: { type: boolean }
+        trustLevel: { type: integer }
+        hostilityLevel: { type: integer }
+        intimacyLevel: { type: integer }
+        dependency: { type: string }
+        historySummary: { type: string }
+        content: { $ref: "#/components/schemas/RelationshipContent" }
+    UpdateRelationshipBody:
+      type: object
+      properties:
+        relationType: { type: string }
+        isPublic: { type: boolean }
+        trustLevel: { type: integer }
+        hostilityLevel: { type: integer }
+        intimacyLevel: { type: integer }
+        dependency: { type: string }
+        historySummary: { type: string }
+        content: { $ref: "#/components/schemas/RelationshipContent" }
+
+    # ----- World -----
+    World:
+      type: object
+      required: [projectId, content]
+      properties:
+        projectId: { type: integer }
+        content: { $ref: "#/components/schemas/WorldContent" }
+    WorldContent:
+      type: object
+      properties:
+        settingOverview: { type: string }
+        era: { type: string }
+        politicalSystems: { type: string }
+        socialSystems: { type: string }
+        economicOrder: { type: string }
+        cultures: { type: string }
+        religions: { type: string }
+        scienceAndTech: { type: string }
+        biologicalRules: { type: string }
+        cosmicRules: { type: string }
+        horrorMechanisms: { type: string }
+        environmentalConditions: { type: string }
+        travelSystems: { type: string }
+        communicationSystems: { type: string }
+        warfareSystems: { type: string }
+        medicalSystems: { type: string }
+        legalSystems: { type: string }
+        dailyLife: { type: string }
+        lexicon: { type: string }
+        slang: { type: string }
+        namingRules: { type: string }
+        taboos: { type: string }
+        institutions: { type: string }
+        factions: { type: array, items: { $ref: "#/components/schemas/Faction" } }
+        speciesEntities: { type: array, items: { $ref: "#/components/schemas/SpeciesEntity" } }
+        artifacts: { type: string }
+        weaponSystems: { type: string }
+        vehicles: { type: string }
+        infrastructure: { type: string }
+        historicalPeriods: { type: string }
+        significantMoments: { type: string }
+        disasterList: { type: string }
+        unsolvedMysteries: { type: string }
+        mythVsTruth: { type: string }
+        # Sci-fi / horror / action specialization
+        techPlausibility: { type: string }
+        scientificJargon: { type: string }
+        cosmicHorrorMotifs: { type: string }
+        contaminationLogic: { type: string }
+        creatureTaxonomy: { type: string }
+        weaponRealism: { type: string }
+        combatDoctrine: { type: string }
+        surveillanceSystems: { type: string }
+        environmentalHazards: { type: string }
+        bodyTransformationRules: { type: string }
+        dreadTriggers: { type: string }
+        visualPalette: { type: string }
+        soundscape: { type: string }
+        nightmareImagery: { type: string }
+        tabooExperiments: { type: string }
+        classifiedFiles: { type: string }
+        transmissionLogs: { type: string }
+        recoveredFragments: { type: string }
+    Faction:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        leadership: { type: string }
+        territory: { type: string }
+        agenda: { type: string }
+    SpeciesEntity:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        biology: { type: string }
+        behavior: { type: string }
+    UpdateWorldBody:
+      type: object
+      properties:
+        content: { $ref: "#/components/schemas/WorldContent" }
+
+    # ----- Locations -----
+    Location:
+      type: object
+      required: [id, projectId, name, locationType, region, dangerRating, strategicImportance, symbolicImportance, currentStatus, createdAt, updatedAt, content]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        name: { type: string }
+        alternateNames: { type: array, items: { type: string } }
+        locationType: { type: string }
+        region: { type: string }
+        parentLocationId: { type: [integer, 'null'] }
+        coordinates: { type: string }
+        dangerRating: { type: integer, minimum: 0, maximum: 10 }
+        strategicImportance: { type: integer, minimum: 0, maximum: 10 }
+        symbolicImportance: { type: integer, minimum: 0, maximum: 10 }
+        currentStatus: { type: string }
+        tags: { type: array, items: { type: string } }
+        summary: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        content: { $ref: "#/components/schemas/LocationContent" }
+    LocationContent:
+      type: object
+      properties:
+        visualDescription: { type: string }
+        sensoryDescription: { type: string }
+        atmosphere: { type: string }
+        history: { type: string }
+        whoControls: { type: string }
+        connectedCharacters: { type: array, items: { type: integer } }
+        connectedFactions: { type: array, items: { type: string } }
+        connectedTimelineEvents: { type: array, items: { type: integer } }
+        travelAccess: { type: string }
+        recurringMotifs: { type: string }
+        secrets: { type: string }
+        localRules: { type: string }
+        destructionState: { type: string }
+        notes: { type: string }
+    CreateLocationBody:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        alternateNames: { type: array, items: { type: string } }
+        locationType: { type: string }
+        region: { type: string }
+        parentLocationId: { type: [integer, 'null'] }
+        coordinates: { type: string }
+        dangerRating: { type: integer }
+        strategicImportance: { type: integer }
+        symbolicImportance: { type: integer }
+        currentStatus: { type: string }
+        summary: { type: string }
+        tags: { type: array, items: { type: string } }
+        content: { $ref: "#/components/schemas/LocationContent" }
+    UpdateLocationBody:
+      type: object
+      properties:
+        name: { type: string }
+        alternateNames: { type: array, items: { type: string } }
+        locationType: { type: string }
+        region: { type: string }
+        parentLocationId: { type: [integer, 'null'] }
+        coordinates: { type: string }
+        dangerRating: { type: integer }
+        strategicImportance: { type: integer }
+        symbolicImportance: { type: integer }
+        currentStatus: { type: string }
+        summary: { type: string }
+        tags: { type: array, items: { type: string } }
+        content: { $ref: "#/components/schemas/LocationContent" }
+
+    # ----- Timeline -----
+    TimelineEvent:
+      type: object
+      required: [id, projectId, title, eventType, year, quarter, certainty, visibility, createdAt, updatedAt, content]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        title: { type: string }
+        eventType: { type: string }
+        year: { type: integer }
+        quarter: { type: integer, minimum: 1, maximum: 4 }
+        finerDate: { type: string }
+        summary: { type: string }
+        certainty: { type: string, enum: [fixed, tentative] }
+        visibility: { type: string, enum: [on-page, off-page, backstory] }
+        tags: { type: array, items: { type: string } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        content: { $ref: "#/components/schemas/TimelineEventContent" }
+    TimelineEventContent:
+      type: object
+      properties:
+        longDescription: { type: string }
+        directCauses: { type: array, items: { type: integer } }
+        directConsequences: { type: array, items: { type: integer } }
+        preconditions: { type: string }
+        participantIds: { type: array, items: { type: integer } }
+        locationIds: { type: array, items: { type: integer } }
+        stakes: { type: string }
+        publicTruth: { type: string }
+        hiddenTruth: { type: string }
+        linkedChapterIds: { type: array, items: { type: integer } }
+        linkedForeshadowing: { type: string }
+        linkedReveals: { type: string }
+    CreateTimelineEventBody:
+      type: object
+      required: [title, year, quarter]
+      properties:
+        title: { type: string, minLength: 1 }
+        eventType: { type: string }
+        year: { type: integer, minimum: 2027 }
+        quarter: { type: integer, minimum: 1, maximum: 4 }
+        finerDate: { type: string }
+        summary: { type: string }
+        certainty: { type: string, enum: [fixed, tentative] }
+        visibility: { type: string, enum: [on-page, off-page, backstory] }
+        tags: { type: array, items: { type: string } }
+        content: { $ref: "#/components/schemas/TimelineEventContent" }
+    UpdateTimelineEventBody:
+      type: object
+      properties:
+        title: { type: string }
+        eventType: { type: string }
+        year: { type: integer }
+        quarter: { type: integer }
+        finerDate: { type: string }
+        summary: { type: string }
+        certainty: { type: string, enum: [fixed, tentative] }
+        visibility: { type: string, enum: [on-page, off-page, backstory] }
+        tags: { type: array, items: { type: string } }
+        content: { $ref: "#/components/schemas/TimelineEventContent" }
+
+    TimelineNode:
+      type: object
+      required: [id, projectId, locationId, year, quarter, x, y, status, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        locationId: { type: integer }
+        year: { type: integer }
+        quarter: { type: integer, minimum: 1, maximum: 4 }
+        x: { type: number }
+        y: { type: number }
+        status: { type: string }
+        notes: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateTimelineNodeBody:
+      type: object
+      required: [locationId, year, quarter, x, y]
+      properties:
+        locationId: { type: integer }
+        year: { type: integer, minimum: 2027 }
+        quarter: { type: integer, minimum: 1, maximum: 4 }
+        x: { type: number }
+        y: { type: number }
+        status: { type: string }
+        notes: { type: string }
+    UpdateTimelineNodeBody:
+      type: object
+      properties:
+        locationId: { type: integer }
+        year: { type: integer }
+        quarter: { type: integer }
+        x: { type: number }
+        y: { type: number }
+        status: { type: string }
+        notes: { type: string }
+
+    # ----- Prelude -----
+    Prelude:
+      type: object
+      required: [projectId, content]
+      properties:
+        projectId: { type: integer }
+        content: { $ref: "#/components/schemas/PreludeContent" }
+    PreludeContent:
+      type: object
+      properties:
+        synopsis: { type: string }
+        timelinePlacement: { type: string }
+        povTreatment: { type: string }
+        events: { type: string }
+        characters: { type: string }
+        locations: { type: string }
+        coreReveals: { type: string }
+        falseImpressions: { type: string }
+        mysteriesIntroduced: { type: string }
+        emotionalFunction: { type: string }
+        thematicFunction: { type: string }
+        setupObligations: { type: string }
+        readerPromises: { type: string }
+        memoryFacts: { type: array, items: { $ref: "#/components/schemas/PreludeFact" } }
+        callbackRequirements: { type: string }
+        linkedFuturePayoffs: { type: string }
+    PreludeFact:
+      type: object
+      required: [fact]
+      properties:
+        fact: { type: string }
+        weight: { type: integer, minimum: 1, maximum: 10 }
+        payoffNote: { type: string }
+        fulfilled: { type: boolean }
+    UpdatePreludeBody:
+      type: object
+      properties:
+        content: { $ref: "#/components/schemas/PreludeContent" }
+
+    # ----- Plot -----
+    PlotArchitecture:
+      type: object
+      required: [projectId, content]
+      properties:
+        projectId: { type: integer }
+        content: { $ref: "#/components/schemas/PlotArchitectureContent" }
+    PlotArchitectureContent:
+      type: object
+      properties:
+        masterPlot: { type: string }
+        actStructure: { type: string }
+        revealMap: { type: string }
+        redHerrings: { type: string }
+        foreshadowing: { type: string }
+        stakesLadder: { type: string }
+        characterArcMap: { type: string }
+        mysteryMap: { type: string }
+        escalationMap: { type: string }
+        climaxArchitecture: { type: string }
+        endingLogic: { type: string }
+        aftermathMap: { type: string }
+        setPieces: { type: string }
+    UpdatePlotArchitectureBody:
+      type: object
+      properties:
+        content: { $ref: "#/components/schemas/PlotArchitectureContent" }
+
+    Plotline:
+      type: object
+      required: [id, projectId, name, kind, importance, status, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        name: { type: string }
+        kind: { type: string }
+        importance: { type: integer }
+        status: { type: string }
+        summary: { type: string }
+        stakes: { type: string }
+        characterIds: { type: array, items: { type: integer } }
+        enterChapterId: { type: [integer, 'null'] }
+        midpointChapterId: { type: [integer, 'null'] }
+        resolveChapterId: { type: [integer, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreatePlotlineBody:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        kind: { type: string }
+        importance: { type: integer }
+        status: { type: string }
+        summary: { type: string }
+        stakes: { type: string }
+        characterIds: { type: array, items: { type: integer } }
+        enterChapterId: { type: [integer, 'null'] }
+        midpointChapterId: { type: [integer, 'null'] }
+        resolveChapterId: { type: [integer, 'null'] }
+    UpdatePlotlineBody:
+      type: object
+      properties:
+        name: { type: string }
+        kind: { type: string }
+        importance: { type: integer }
+        status: { type: string }
+        summary: { type: string }
+        stakes: { type: string }
+        characterIds: { type: array, items: { type: integer } }
+        enterChapterId: { type: [integer, 'null'] }
+        midpointChapterId: { type: [integer, 'null'] }
+        resolveChapterId: { type: [integer, 'null'] }
+
+    Chapter:
+      type: object
+      required: [id, projectId, orderIndex, title, status, wordCount, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        orderIndex: { type: integer }
+        title: { type: string }
+        actNumber: { type: integer }
+        status: { type: string, enum: [planned, drafted, revised, locked] }
+        wordCount: { type: integer }
+        summary: { type: string }
+        plan: { type: string }
+        manuscript: { type: string }
+        memorySummary: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        lastAiTouchedAt: { type: [string, 'null'], format: date-time }
+    CreateChapterBody:
+      type: object
+      required: [title, orderIndex]
+      properties:
+        title: { type: string, minLength: 1 }
+        orderIndex: { type: integer }
+        actNumber: { type: integer }
+        summary: { type: string }
+        plan: { type: string }
+    UpdateChapterBody:
+      type: object
+      properties:
+        title: { type: string }
+        orderIndex: { type: integer }
+        actNumber: { type: integer }
+        status: { type: string, enum: [planned, drafted, revised, locked] }
+        summary: { type: string }
+        plan: { type: string }
+        manuscript: { type: string }
+        memorySummary: { type: string }
+
+    Scene:
+      type: object
+      required: [id, chapterId, orderIndex, title, status, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        chapterId: { type: integer }
+        orderIndex: { type: integer }
+        title: { type: string }
+        purpose: { type: string }
+        povCharacterId: { type: [integer, 'null'] }
+        locationId: { type: [integer, 'null'] }
+        beats: { type: string }
+        prose: { type: string }
+        status: { type: string, enum: [planned, drafted, revised, locked] }
+        wordCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateSceneBody:
+      type: object
+      required: [title, orderIndex]
+      properties:
+        title: { type: string, minLength: 1 }
+        orderIndex: { type: integer }
+        purpose: { type: string }
+        povCharacterId: { type: [integer, 'null'] }
+        locationId: { type: [integer, 'null'] }
+        beats: { type: string }
+    UpdateSceneBody:
+      type: object
+      properties:
+        title: { type: string }
+        orderIndex: { type: integer }
+        purpose: { type: string }
+        povCharacterId: { type: [integer, 'null'] }
+        locationId: { type: [integer, 'null'] }
+        beats: { type: string }
+        prose: { type: string }
+        status: { type: string, enum: [planned, drafted, revised, locked] }
+
+    GenerateDraftBody:
+      type: object
+      properties:
+        depth: { type: string, enum: [light, standard, deep] }
+        instructions: { type: string }
+
+    # ----- Style -----
+    Style:
+      type: object
+      required: [projectId, content]
+      properties:
+        projectId: { type: integer }
+        content: { $ref: "#/components/schemas/StyleContent" }
+    StyleContent:
+      type: object
+      properties:
+        proseDensity: { type: integer, minimum: 0, maximum: 100 }
+        sensoryDensity: { type: integer, minimum: 0, maximum: 100 }
+        descriptiveRichness: { type: integer, minimum: 0, maximum: 100 }
+        actionChoreography: { type: integer, minimum: 0, maximum: 100 }
+        horrorDread: { type: integer, minimum: 0, maximum: 100 }
+        bodyHorror: { type: integer, minimum: 0, maximum: 100 }
+        profanity: { type: integer, minimum: 0, maximum: 100 }
+        sexualityIntensity: { type: integer, minimum: 0, maximum: 100 }
+        philosophicalDepth: { type: integer, minimum: 0, maximum: 100 }
+        technoDetail: { type: integer, minimum: 0, maximum: 100 }
+        pacing: { type: integer, minimum: 0, maximum: 100 }
+        sentenceRhythm: { type: string }
+        narrationDistance: { type: integer, minimum: 0, maximum: 100 }
+        omniscientScope: { type: integer, minimum: 0, maximum: 100 }
+        darkness: { type: integer, minimum: 0, maximum: 100 }
+        hopeVsDespair: { type: integer, minimum: 0, maximum: 100 }
+        ratingPreset: { type: string, enum: [Clean, "PG-13", R, "Hard-R Custom"] }
+    UpdateStyleBody:
+      type: object
+      properties:
+        content: { $ref: "#/components/schemas/StyleContent" }
+
+    # ----- Continuity -----
+    ContinuityWarning:
+      type: object
+      required: [id, projectId, kind, severity, title, body, createdAt, status]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        kind: { type: string }
+        severity: { type: string, enum: [blocking, important, suggestion] }
+        title: { type: string }
+        body: { type: string }
+        relatedIds: { type: array, items: { type: string } }
+        status: { type: string, enum: [open, resolved, ignored] }
+        resolutionNote: { type: string }
+        createdAt: { type: string, format: date-time }
+    ContinuityReport:
+      type: object
+      required: [generatedAt, warnings]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        warnings:
+          type: array
+          items: { $ref: "#/components/schemas/ContinuityWarning" }
+    ResolveContinuityWarningBody:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [resolved, ignored, open] }
+        note: { type: string }
+
+    # ----- Search -----
+    SearchHit:
+      type: object
+      required: [kind, id, title, snippet, score]
+      properties:
+        kind: { type: string }
+        id: { type: integer }
+        title: { type: string }
+        snippet: { type: string }
+        score: { type: number }
+
+    # ----- AI -----
+    SceneAiActionBody:
+      type: object
+      required: [action, text]
+      properties:
+        action:
+          type: string
+          enum:
+            - expand
+            - compress
+            - intensify-horror
+            - intensify-action
+            - deepen-description
+            - sharpen-dialogue
+            - fix-continuity
+            - increase-omniscient-reach
+            - reduce-repetition
+            - strengthen-foreshadowing
+            - preserve-canon-only
+        text: { type: string }
+        sceneId: { type: [integer, 'null'] }
+        chapterId: { type: [integer, 'null'] }
+        instructions: { type: string }
+    AiSuggestBody:
+      type: object
+      required: [topic]
+      properties:
+        topic: { type: string, enum: [plot, world, character, location, prelude, foreshadowing, ending] }
+        prompt: { type: string }
+    AiTextResult:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+        provenance: { type: string }
+
+    # ----- Final Compile -----
+    PreflightFinding:
+      type: object
+      required: [id, severity, kind, title, body]
+      properties:
+        id: { type: string }
+        severity: { type: string, enum: [blocking, important, suggestion] }
+        kind: { type: string }
+        title: { type: string }
+        body: { type: string }
+        relatedIds: { type: array, items: { type: string } }
+    PreflightReport:
+      type: object
+      required: [generatedAt, findings, blockingCount, importantCount, suggestionCount, estimatedWords, estimatedPages, styleSummary]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/PreflightFinding" }
+        blockingCount: { type: integer }
+        importantCount: { type: integer }
+        suggestionCount: { type: integer }
+        estimatedWords: { type: integer }
+        estimatedPages: { type: integer }
+        styleSummary: { type: string }
+    StartFinalRunBody:
+      type: object
+      properties:
+        ignoreNonBlocking: { type: boolean }
+        instructions: { type: string }
+    FinalRun:
+      type: object
+      required: [id, projectId, status, currentChapterIndex, totalChapters, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        status:
+          type: string
+          enum: [idle, preflight, ready, running, paused, completed, cancelled, error]
+        currentChapterIndex: { type: integer }
+        totalChapters: { type: integer }
+        log:
+          type: array
+          items: { $ref: "#/components/schemas/FinalRunLogItem" }
+        gap:
+          oneOf:
+            - $ref: "#/components/schemas/FinalRunGap"
+            - type: 'null'
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    FinalRunLogItem:
+      type: object
+      required: [at, level, message]
+      properties:
+        at: { type: string, format: date-time }
+        level: { type: string, enum: [info, warn, error, pause] }
+        message: { type: string }
+    FinalRunGap:
+      type: object
+      required: [id, summary, questions, affected, options]
+      properties:
+        id: { type: string }
+        summary: { type: string }
+        questions:
+          type: array
+          items: { type: string }
+        affected:
+          type: array
+          items: { type: string }
+        options:
+          type: array
+          items: { type: string }
+    ResolveGapBody:
+      type: object
+      required: [resolution]
+      properties:
+        resolution: { type: string, minLength: 1 }
+        chosenOption: { type: string }
+
+    # ----- Exports -----
+    CreateExportBody:
+      type: object
+      required: [format]
+      properties:
+        format: { type: string, enum: [markdown, json, txt, html, docx, epub] }
+        scope: { type: string, enum: [manuscript, canon, outline, continuity, all] }
+    ExportResult:
+      type: object
+      required: [format, scope, contentType, data, encoding, generatedAt]
+      properties:
+        format: { type: string }
+        scope: { type: string }
+        contentType: { type: string }
+        data: { type: string, description: "UTF-8 text or base64 depending on encoding" }
+        encoding: { type: string, enum: [utf8, base64] }
+        filename: { type: string }
+        generatedAt: { type: string, format: date-time }
+    Snapshot:
+      type: object
+      required: [id, projectId, label, createdAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        label: { type: string }
+        notes: { type: string }
+        createdAt: { type: string, format: date-time }
+    CreateSnapshotBody:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string, minLength: 1 }
+        notes: { type: string }
+    ImportProjectBody:
+      type: object
+      required: [data]
+      properties:
+        data: { type: string }
+        mode: { type: string, enum: [merge, replace] }
+
+    # ----- Information Dump -----
+    InfoDump:
+      type: object
+      required: [id, projectId, title, source, content, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        title: { type: string }
+        source: { type: string }
+        occurredAt: { type: [string, 'null'], format: date-time }
+        content: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateInfoDumpBody:
+      type: object
+      required: [content]
+      properties:
+        title: { type: string }
+        source: { type: string }
+        occurredAt: { type: [string, 'null'], format: date-time }
+        content: { type: string, minLength: 1 }
+    UpdateInfoDumpBody:
+      type: object
+      properties:
+        title: { type: string }
+        source: { type: string }
+        occurredAt: { type: [string, 'null'], format: date-time }
+        content: { type: string }
+    InfoDumpDigest:
+      type: object
+      required: [projectId, narrative, facts, generatedAt]
+      properties:
+        projectId: { type: integer }
+        narrative: { type: string }
+        facts:
+          type: array
+          items: { type: string }
+        generatedAt: { type: string, format: date-time }
+
+    # ----- Note Bubbles -----
+    NoteBubble:
+      type: object
+      required: [id, projectId, x, y, width, height, color, text, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        x: { type: integer }
+        y: { type: integer }
+        width: { type: integer }
+        height: { type: integer }
+        color: { type: string }
+        text: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateNoteBubbleBody:
+      type: object
+      properties:
+        x: { type: integer }
+        y: { type: integer }
+        width: { type: integer }
+        height: { type: integer }
+        color: { type: string }
+        text: { type: string }
+    UpdateNoteBubbleBody:
+      type: object
+      properties:
+        x: { type: integer }
+        y: { type: integer }
+        width: { type: integer }
+        height: { type: integer }
+        color: { type: string }
+        text: { type: string }
+
+    # ----- Account -----
+    OpenaiKeyStatus:
+      type: object
+      required: [hasKey]
+      properties:
+        hasKey: { type: boolean }
+        last4: { type: string }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    SetOpenaiKeyBody:
+      type: object
+      required: [apiKey]
+      properties:
+        apiKey: { type: string, minLength: 8 }
+
+    # ----- Learned Preferences -----
+    LearnedPreference:
+      type: object
+      required: [id, projectId, kind, content, createdAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        kind: { type: string }
+        content: { type: string }
+        createdAt: { type: string, format: date-time }
+    CreateLearnedPreferenceBody:
+      type: object
+      required: [content]
+      properties:
+        kind: { type: string }
+        content: { type: string, minLength: 1 }
+    VoiceCaptureBody:
+      type: object
+      required: [transcript]
+      properties:
+        transcript: { type: string, minLength: 1, maxLength: 32000 }
+    VoiceCaptureResult:
+      type: object
+      required: [characters, locations, infoDumps, timelineEvents, noteBubbles, learnedPrefs, summary]
+      properties:
+        characters: { type: integer }
+        locations: { type: integer }
+        infoDumps: { type: integer }
+        timelineEvents: { type: integer }
+        noteBubbles: { type: integer }
+        learnedPrefs: { type: integer }
+        summary: { type: string }
+    VoiceConverseMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string, minLength: 1 }
+    VoiceConverseBody:
+      type: object
+      required: [transcript, history]
+      properties:
+        transcript: { type: string, minLength: 1, maxLength: 32000 }
+        history:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/VoiceConverseMessage" }
+    VoiceConverseResult:
+      type: object
+      required: [assistantMessage, shouldEnd, captured]
+      properties:
+        assistantMessage: { type: string }
+        shouldEnd: { type: boolean }
+        captured: { $ref: "#/components/schemas/VoiceCaptureResult" }
+    VoiceCommandBody:
+      type: object
+      required: [transcript]
+      properties:
+        transcript: { type: string, minLength: 1, maxLength: 32000 }
+        command:
+          type: string
+          enum: [character, location, event, info, note, preference]
+          description: Optional explicit override of the bucket. If omitted, the server detects the prefix in transcript.
+    VoiceCommandResult:
+      type: object
+      required: [recognized, command, captured, message]
+      properties:
+        recognized: { type: boolean, description: True when a command prefix was detected (or override supplied) and processing happened. }
+        command:
+          type: string
+          nullable: true
+          enum: [character, location, event, info, note, preference, null]
+        captured: { $ref: "#/components/schemas/VoiceCaptureResult" }
+        message: { type: string, description: Short confirmation message describing what was saved. }
+
+    DeletedResponse:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean, const: true }
+
+    # ----- Drafting helpers -----
+    ContinueFromHereBody:
+      type: object
+      required: [beforeText]
+      properties:
+        beforeText: { type: string, description: "Prose immediately before the cursor (last ~3000 chars recommended)" }
+        afterText: { type: string, description: "Optional prose after the cursor for cohesion" }
+        chapterId: { type: [integer, 'null'] }
+        sceneId: { type: [integer, 'null'] }
+        targetWords: { type: integer, minimum: 50, maximum: 2000, default: 350 }
+        instructions: { type: string }
+
+    GenerateBeatSheetBody:
+      type: object
+      properties:
+        sceneCount: { type: integer, minimum: 2, maximum: 12, default: 5 }
+        instructions: { type: string }
+        replaceExisting: { type: boolean, default: false }
+
+    BeatSheetResult:
+      type: object
+      required: [scenes, narrative]
+      properties:
+        narrative: { type: string }
+        scenes:
+          type: array
+          items: { $ref: "#/components/schemas/Scene" }
+
+    RewritePassageBody:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1 }
+        instructions: { type: string }
+        sceneId: { type: [integer, 'null'] }
+        chapterId: { type: [integer, 'null'] }
+
+    PassageVariant:
+      type: object
+      required: [angle, text]
+      properties:
+        angle: { type: string }
+        text: { type: string }
+
+    PassageVariantsResult:
+      type: object
+      required: [variants]
+      properties:
+        variants:
+          type: array
+          items: { $ref: "#/components/schemas/PassageVariant" }
+
+    # ----- Manuscript Analyses -----
+    ManuscriptAnalysis:
+      type: object
+      required: [id, projectId, kind, content, generatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        chapterId: { type: [integer, 'null'] }
+        kind: { type: string, enum: [pacing, pov, sensory, repetition, stakes, horror] }
+        content:
+          type: object
+          additionalProperties: true
+        generatedAt: { type: string, format: date-time }
+
+    RunAnalysisBody:
+      type: object
+      properties:
+        chapterId: { type: [integer, 'null'], description: "If supplied, scope the analysis to one chapter; else whole manuscript" }
+        instructions: { type: string }
+
+    # ----- Foreshadowing -----
+    ForeshadowingItem:
+      type: object
+      required: [id, projectId, kind, title, body, status, notes, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        kind: { type: string, enum: [setup, payoff, chekhov] }
+        title: { type: string }
+        body: { type: string }
+        status: { type: string, enum: [open, paid, broken, dropped] }
+        notes: { type: string }
+        setupChapterId: { type: [integer, 'null'] }
+        setupSceneId: { type: [integer, 'null'] }
+        payoffChapterId: { type: [integer, 'null'] }
+        payoffSceneId: { type: [integer, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CreateForeshadowingBody:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1 }
+        kind: { type: string, enum: [setup, payoff, chekhov] }
+        body: { type: string }
+        notes: { type: string }
+        status: { type: string, enum: [open, paid, broken, dropped] }
+        setupChapterId: { type: [integer, 'null'] }
+        setupSceneId: { type: [integer, 'null'] }
+        payoffChapterId: { type: [integer, 'null'] }
+        payoffSceneId: { type: [integer, 'null'] }
+
+    UpdateForeshadowingBody:
+      type: object
+      properties:
+        title: { type: string }
+        kind: { type: string, enum: [setup, payoff, chekhov] }
+        body: { type: string }
+        notes: { type: string }
+        status: { type: string, enum: [open, paid, broken, dropped] }
+        setupChapterId: { type: [integer, 'null'] }
+        setupSceneId: { type: [integer, 'null'] }
+        payoffChapterId: { type: [integer, 'null'] }
+        payoffSceneId: { type: [integer, 'null'] }
+
+    # ----- Reader Knowledge -----
+    ReaderKnowledgeItem:
+      type: object
+      required: [id, projectId, label, body, status, knownByCharacterIds, hiddenFromCharacterIds, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        label: { type: string }
+        body: { type: string }
+        revealedToReaderChapterId: { type: [integer, 'null'] }
+        knownByCharacterIds: { type: array, items: { type: integer } }
+        hiddenFromCharacterIds: { type: array, items: { type: integer } }
+        status: { type: string, enum: [hidden, revealed, resolved] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateReaderKnowledgeBody:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string, minLength: 1 }
+        body: { type: string }
+        revealedToReaderChapterId: { type: [integer, 'null'] }
+        knownByCharacterIds: { type: array, items: { type: integer } }
+        hiddenFromCharacterIds: { type: array, items: { type: integer } }
+        status: { type: string, enum: [hidden, revealed, resolved] }
+    UpdateReaderKnowledgeBody:
+      type: object
+      properties:
+        label: { type: string }
+        body: { type: string }
+        revealedToReaderChapterId: { type: [integer, 'null'] }
+        knownByCharacterIds: { type: array, items: { type: integer } }
+        hiddenFromCharacterIds: { type: array, items: { type: integer } }
+        status: { type: string, enum: [hidden, revealed, resolved] }
+
+    # ----- Glossary -----
+    GlossaryEntry:
+      type: object
+      required: [id, projectId, term, pronunciation, meaning, kind, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        term: { type: string }
+        pronunciation: { type: string }
+        meaning: { type: string }
+        kind: { type: string, enum: [term, name, place, tech, concept] }
+        firstSeenChapterId: { type: [integer, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateGlossaryEntryBody:
+      type: object
+      required: [term]
+      properties:
+        term: { type: string, minLength: 1 }
+        pronunciation: { type: string }
+        meaning: { type: string }
+        kind: { type: string, enum: [term, name, place, tech, concept] }
+        firstSeenChapterId: { type: [integer, 'null'] }
+    UpdateGlossaryEntryBody:
+      type: object
+      properties:
+        term: { type: string }
+        pronunciation: { type: string }
+        meaning: { type: string }
+        kind: { type: string, enum: [term, name, place, tech, concept] }
+        firstSeenChapterId: { type: [integer, 'null'] }
+
+    # ----- Chapter notes -----
+    ChapterNote:
+      type: object
+      required: [id, projectId, chapterId, anchorText, comment, color, resolved, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        projectId: { type: integer }
+        chapterId: { type: integer }
+        sceneId: { type: [integer, 'null'] }
+        anchorText: { type: string }
+        comment: { type: string }
+        color: { type: string }
+        resolved: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateChapterNoteBody:
+      type: object
+      required: [chapterId, comment]
+      properties:
+        chapterId: { type: integer }
+        sceneId: { type: [integer, 'null'] }
+        anchorText: { type: string }
+        comment: { type: string, minLength: 1 }
+        color: { type: string }
+    UpdateChapterNoteBody:
+      type: object
+      properties:
+        anchorText: { type: string }
+        comment: { type: string }
+        color: { type: string }
+        resolved: { type: boolean }
+
+    # ----- Story structure -----
+    StoryStructureBeat:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        chapterId: { type: [integer, 'null'] }
+        done: { type: boolean }
+        targetPercent: { type: number, minimum: 0, maximum: 100 }
+    StoryStructure:
+      type: object
+      required: [projectId, template, beats]
+      properties:
+        projectId: { type: integer }
+        template: { type: string, enum: [save-the-cat, heros-journey, seven-point, three-act, custom] }
+        beats:
+          type: array
+          items: { $ref: "#/components/schemas/StoryStructureBeat" }
+        notes: { type: string }
+    UpdateStoryStructureBody:
+      type: object
+      required: [template, beats]
+      properties:
+        template: { type: string, enum: [save-the-cat, heros-journey, seven-point, three-act, custom] }
+        beats:
+          type: array
+          items: { $ref: "#/components/schemas/StoryStructureBeat" }
+        notes: { type: string }
+    SeedStructureBody:
+      type: object
+      required: [template]
+      properties:
+        template: { type: string, enum: [save-the-cat, heros-journey, seven-point, three-act] }
+
+    # ----- Series bible -----
+    Series:
+      type: object
+      required: [id, name, codename, premise, tone, arcSummary, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        codename: { type: string }
+        premise: { type: string }
+        tone: { type: string }
+        arcSummary: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    SeriesDetail:
+      allOf:
+        - $ref: "#/components/schemas/Series"
+        - type: object
+          required: [projects, canonLocks]
+          properties:
+            projects:
+              type: array
+              items: { $ref: "#/components/schemas/Project" }
+            canonLocks:
+              type: array
+              items: { $ref: "#/components/schemas/SeriesCanonLock" }
+    CreateSeriesBody:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        codename: { type: string }
+        premise: { type: string }
+        tone: { type: string }
+        arcSummary: { type: string }
+    UpdateSeriesBody:
+      type: object
+      properties:
+        name: { type: string }
+        codename: { type: string }
+        premise: { type: string }
+        tone: { type: string }
+        arcSummary: { type: string }
+    SeriesCanonLock:
+      type: object
+      required: [id, seriesId, kind, title, body, createdAt]
+      properties:
+        id: { type: integer }
+        seriesId: { type: integer }
+        fromProjectId: { type: [integer, 'null'] }
+        kind: { type: string }
+        title: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+    CreateSeriesCanonBody:
+      type: object
+      required: [kind, title]
+      properties:
+        kind: { type: string }
+        title: { type: string, minLength: 1 }
+        body: { type: string }
+        fromProjectId: { type: [integer, 'null'] }
+
+    # ----- Conversational workshop -----
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, assistant, system] }
+        content: { type: string }
+    InterviewBody:
+      type: object
+      required: [history, message]
+      properties:
+        history:
+          type: array
+          maxItems: 60
+          items: { $ref: "#/components/schemas/ChatMessage" }
+        message: { type: string, minLength: 1 }
+    InterviewResult:
+      type: object
+      required: [reply]
+      properties:
+        reply: { type: string }
+    InterrogatePassageBody:
+      type: object
+      required: [passage, history, message]
+      properties:
+        passage: { type: string, minLength: 1, maxLength: 12000 }
+        history:
+          type: array
+          maxItems: 60
+          items: { $ref: "#/components/schemas/ChatMessage" }
+        message: { type: string, minLength: 1 }
